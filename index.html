@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WMS Адресное Хранение</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 15px; background: #f4f6f9; color: #333; }
+        .container { max-width: 500px; margin: 0 auto; }
+        h1 { text-align: center; font-size: 24px; color: #1e293b; margin-bottom: 20px; }
+        .sklad-selector { display: flex; gap: 10px; margin-bottom: 20px; }
+        .sklad-btn { flex: 1; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; background: #fff; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .sklad-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+        .menu-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+        .menu-btn { padding: 15px 5px; font-size: 14px; font-weight: bold; border: none; border-radius: 12px; cursor: pointer; color: white; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); text-align: center; }
+        .btn-search { background: #0f172a; }
+        .btn-income { background: #10b981; }
+        .btn-move { background: #f59e0b; }
+        .btn-out { background: #ef4444; }
+        .btn-history { background: #64748b; grid-column: span 3; padding: 12px; }
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 15px; display: none; }
+        .card.active { display: block; }
+        .input-group { margin-bottom: 12px; }
+        .input-group label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 16px; }
+        .action-btn { width: 100%; padding: 12px; background: #3b82f6; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-bottom: 15px; display: none; }
+        .product-item { padding: 10px; border-bottom: 1px solid #e2e8f0; line-height: 1.4; }
+        .product-item:last-child { border-bottom: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Складское Хранение</h1>
+
+    <div class="sklad-selector">
+        <button class="sklad-btn active" onclick="setSklad('Склад 1')">Склад 1</button>
+        <button class="sklad-btn" onclick="setSklad('Склад 2')">Склад 2</button>
+    </div>
+
+    <div class="menu-grid">
+        <button class="menu-btn btn-search" onclick="showScreen('search-screen')">🔍 Поиск</button>
+        <button class="menu-btn btn-income" onclick="showScreen('income-screen')">📥 Приемка</button>
+        <button class="menu-btn btn-move" onclick="showScreen('move-screen')">🔄 Перенос</button>
+        <button class="menu-btn btn-out" onclick="showScreen('out-screen')">📤 Списание</button>
+        <button class="menu-btn btn-history" onclick="window.open('https://docs.google.com/spreadsheets/d/1swsHREy01iT5pAEk-10CFn59_3uIKgIZJASU4re0FlQ/edit?usp=sharing', '_blank')">📋 Открыть Google Таблицу</button>
+    </div>
+
+    <div id="reader"></div>
+
+    <div id="search-screen" class="card active">
+        <h3>Поиск товара или ячейки</h3>
+        <div class="input-group">
+            <button class="action-btn" style="background:#0f172a;" onclick="startScan('search')">📸 Сканировать код</button>
+        </div>
+        <div class="input-group">
+            <label>Или введите артикул/ячейку вручную:</label>
+            <input type="text" id="search-input" placeholder="Например: ART-054 или А-1-1">
+        </div>
+        <button class="action-btn" onclick="handleSearchManual()">Найти</button>
+        <div id="search-results" style="margin-top: 15px;"></div>
+    </div>
+
+    <div id="income-screen" class="card">
+        <h3>Приемка нового товара</h3>
+        <button class="action-btn" style="background:#10b981; margin-bottom:15px;" onclick="startScan('income-art')">📸 Сканировать Артикул</button>
+        <div class="input-group">
+            <label>Артикул 1 (Китай):</label>
+            <input type="text" id="inc-art1">
+        </div>
+        <div class="input-group">
+            <label>Артикул 2 (Внутренний):</label>
+            <input type="text" id="inc-art2">
+        </div>
+        <div class="input-group">
+            <label>Наименование товара:</label>
+            <input type="text" id="inc-name">
+        </div>
+        <button class="action-btn" style="background:#10b981;" onclick="startScan('income-cell')">📸 Сканировать Ячейку</button>
+        <div class="input-group" style="margin-top:10px;">
+            <label>Куда положить (Ячейка):</label>
+            <input type="text" id="inc-cell" placeholder="Например: А-1-1">
+        </div>
+        <div class="input-group">
+            <label>Количество:</label>
+            <input type="number" id="inc-qty" value="1">
+        </div>
+        <button class="action-btn" style="background:#059669;" onclick="submitIncome()">Подтвердить приемку</button>
+    </div>
+
+    <div id="move-screen" class="card">
+        <h3>Перемещение товара</h3>
+        <button class="action-btn" style="background:#f59e0b; margin-bottom:15px;" onclick="startScan('move-from')">📸 Сканировать ОТКУДА (Ячейка)</button>
+        <div class="input-group">
+            <label>Из ячейки:</label>
+            <input type="text" id="move-from-cell">
+        </div>
+        <button class="action-btn" style="background:#f59e0b; margin-bottom:15px;" onclick="startScan('move-art')">📸 Сканировать ТОВАР (Артикул)</button>
+        <div class="input-group">
+            <label>Артикул товара:</label>
+            <input type="text" id="move-art">
+        </div>
+        <button class="action-btn" style="background:#f59e0b; margin-bottom:15px;" onclick="startScan('move-to')">📸 Сканировать КУДА (Ячейка)</button>
+        <div class="input-group">
+            <label>В ячейку:</label>
+            <input type="text" id="move-to-cell">
+        </div>
+        <div class="input-group">
+            <label>Количество для переноса:</label>
+            <input type="number" id="move-qty" value="1">
+        </div>
+        <button class="action-btn" style="background:#d97706;" onclick="submitMove()">Выполнить перемещение</button>
+    </div>
+
+    <div id="out-screen" class="card">
+        <h3>Списание / Выдача товара</h3>
+        <button class="action-btn" style="background:#ef4444; margin-bottom:15px;" onclick="startScan('out-cell')">📸 Сканировать Ячейку</button>
+        <div class="input-group">
+            <label>Из ячейки:</label>
+            <input type="text" id="out-cell" placeholder="Например: А-1-1">
+        </div>
+        <button class="action-btn" style="background:#ef4444; margin-bottom:15px;" onclick="startScan('out-art')">📸 Сканировать Товар (Артикул)</button>
+        <div class="input-group">
+            <label>Артикул (Китай или Внутр):</label>
+            <input type="text" id="out-art">
+        </div>
+        <div class="input-group">
+            <label>Количество для списания:</label>
+            <input type="number" id="out-qty" value="1">
+        </div>
+        <button class="action-btn" style="background:#dc2626;" onclick="submitOutcome()">Подтвердить списание</button>
+    </div>
+
+</div>
+
+<script>
+    // URL ВЕБ-ПРИЛОЖЕНИЯ GOOGLE APPS SCRIPT
+    const API_URL = "https://script.google.com/macros/s/AKfycbygYMDT9mX8hvpwil_fYOoXXDAJEn5QTOqNxS-g7xmuW1nqGzyIdiBNz65Fl27eE1Zf/exec";
+    
+    let currentSklad = "Склад 1";
+    let html5QrcodeScanner = null;
+
+    function setSklad(skladName) {
+        currentSklad = skladName;
+        document.querySelectorAll('.sklad-btn').forEach(b => b.classList.remove('active'));
+        if (event && event.target) {
+            event.target.classList.add('active');
+        }
+        alert("Переключено на: " + skladName);
+    }
+
+    function showScreen(screenId) {
+        document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+        document.getElementById(screenId).classList.add('active');
+        stopScan();
+    }
+
+    function startScan(targetField) {
+        document.getElementById('reader').style.display = 'block';
+        if(html5QrcodeScanner) { stopScan(); }
+        
+        html5QrcodeScanner = new Html5Qrcode("reader");
+        html5QrcodeScanner.start(
+            { facingMode: "environment" }, 
+            { fps: 10, qrbox: { width: 250, height: 250 } },
+            (decodedText) => {
+                handleScanResult(targetField, decodedText);
+                stopScan();
+            },
+            (errorMessage) => { }
+        ).catch(err => alert("Ошибка камеры: " + err));
+    }
+
+    function stopScan() {
+        if(html5QrcodeScanner) {
+            html5QrcodeScanner.stop().then(() => {
+                document.getElementById('reader').style.display = 'none';
+            }).catch(err => {});
+        }
+    }
+
+    function handleScanResult(target, text) {
+        if (target === 'search') {
+            document.getElementById('search-input').value = text;
+            handleSearchManual();
+        } else if (target === 'income-art') {
+            document.getElementById('inc-art2').value = text;
+            fetch(`${API_URL}?action=findProduct&article=${text}`)
+                .then(r => r.json()).then(res => {
+                    if(res.data && res.data.length > 0) {
+                        document.getElementById('inc-art1').value = res.data[0].art1;
+                        document.getElementById('inc-name').value = res.data[0].name;
+                    }
+                });
+        } else if (target === 'income-cell') {
+            document.getElementById('inc-cell').value = text;
+        } else if (target === 'move-from') {
+            document.getElementById('move-from-cell').value = text;
+        } else if (target === 'move-art') {
+            document.getElementById('move-art').value = text;
+        } else if (target === 'move-to') {
+            document.getElementById('move-to-cell').value = text;
+        } else if (target === 'out-cell') {
+            document.getElementById('out-cell').value = text;
+        } else if (target === 'out-art') {
+            document.getElementById('out-art').value = text;
+        }
+    }
+
+    function handleSearchManual() {
+        const val = document.getElementById('search-input').value.trim();
+        const resDiv = document.getElementById('search-results');
+        resDiv.innerHTML = "Загрузка...";
+
+        if (val.includes('-')) {
+            fetch(`${API_URL}?action=getCellContent&sklad=${currentSklad}&cell=${val}`)
+                .then(r => r.json()).then(res => {
+                    if(!res.data || res.data.length === 0) {
+                        resDiv.innerHTML = "<b>Ячейка пустая</b>";
+                        return;
+                    }
+                    let html = `<h4>В ячейке ${val} на ${currentSklad} лежит:</h4>`;
+                    res.data.forEach(item => {
+                        html += `<div class="product-item">📦 <b>${item.name}</b><br>Артикул: ${item.art2 || item.art1} | Кол-во: <b>${item.qty} шт.</b></div>`;
+                    });
+                    resDiv.innerHTML = html;
+                });
+        } else {
+            fetch(`${API_URL}?action=findProduct&article=${val}`)
+                .then(r => r.json()).then(res => {
+                    if(!res.data || res.data.length === 0) {
+                        resDiv.innerHTML = "<b>Товар не найден</b>";
+                        return;
+                    }
+                    let html = `<h4>Результаты поиска товара:</h4>`;
+                    res.data.forEach(item => {
+                        html += `<div class="product-item">🏭 ${item.sklad} | 📍 Ячейка: <b>${item.cell}</b><br>Товар: ${item.name}<br>Остаток: <b>${item.qty} шт.</b></div>`;
+                    });
+                    resDiv.innerHTML = html;
+                });
+        }
+    }
+
+    function submitIncome() {
+        const data = {
+            action: "updateQuantity",
+            sklad: currentSklad,
+            cell: document.getElementById('inc-cell').value.trim(),
+            art1: document.getElementById('inc-art1').value.trim(),
+            art2: document.getElementById('inc-art2').value.trim(),
+            name: document.getElementById('inc-name').value.trim(),
+            qtyChange: document.getElementById('inc-qty').value,
+            operationType: "Приемка"
+        };
+
+        fetch(API_URL, { method: "POST", body: JSON.stringify(data) })
+            .then(r => r.json()).then(res => {
+                alert("Успешно принято!");
+                showScreen('search-screen');
+            }).catch(e => alert("Ошибка сохранения"));
+    }
+
+    function submitMove() {
+        const fromCell = document.getElementById('move-from-cell').value.trim();
+        const toCell = document.getElementById('move-to-cell').value.trim();
+        const art = document.getElementById('move-art').value.trim();
+        const qty = document.getElementById('move-qty').value;
+
+        const dataMinus = {
+            action: "updateQuantity", sklad: currentSklad, cell: fromCell,
+            art1: art, art2: art, name: "", qtyChange: -qty, operationType: "Перемещение (Убыло)"
+        };
+
+        fetch(API_URL, { method: "POST", body: JSON.stringify(dataMinus) })
+            .then(() => {
+                const dataPlus = {
+                    action: "updateQuantity", sklad: currentSklad, cell: toCell,
+                    art1: art, art2: art, name: "", qtyChange: qty, operationType: "Перемещение (Прибыло)"
+                };
+                return fetch(API_URL, { method: "POST", body: JSON.stringify(dataPlus) });
+            })
+            .then(() => {
+                alert("Перемещение выполнено!");
+                showScreen('search-screen');
+            }).catch(e => alert("Ошибка при перемещении"));
+    }
+
+    function submitOutcome() {
+        const qty = document.getElementById('out-qty').value;
+        const data = {
+            action: "updateQuantity",
+            sklad: currentSklad,
+            cell: document.getElementById('out-cell').value.trim(),
+            art1: document.getElementById('out-art').value.trim(),
+            art2: document.getElementById('out-art').value.trim(),
+            name: "",
+            qtyChange: -qty,
+            operationType: "Списание / Выдача"
+        };
+
+        fetch(API_URL, { method: "POST", body: JSON.stringify(data) })
+            .then(r => r.json()).then(res => {
+                alert("Товар успешно списан!");
+                showScreen('search-screen');
+                document.getElementById('out-cell').value = "";
+                document.getElementById('out-art').value = "";
+            }).catch(e => alert("Ошибка списания"));
+    }
+</script>
+</body>
+</html>	˜c
